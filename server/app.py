@@ -28,7 +28,11 @@ async def health():
     if missing:
         raise HTTPException(
             status_code=503,
-            detail={"status": "not_ready", "missing_modules": missing},
+            detail={
+                "status": "not_ready",
+                "missing_modules": missing,
+                "python": sys.executable,
+            },
         )
     return {"status": "ok", "workers": worker_count}
 

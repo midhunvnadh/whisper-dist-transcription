@@ -27,6 +27,8 @@ def transcribe_recording(path: str, output: Path, base_url: str, updates: queue.
             status = message.get("status")
             if status == "preparing":
                 updates.put((path, "Loading model", 0))
+            elif status == "model_download":
+                updates.put((path, "Downloading model", message["percent"]))
             elif status == "processing":
                 updates.put((path, "Transcribing", message["percent"]))
             elif status == "completed":

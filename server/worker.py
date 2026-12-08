@@ -11,6 +11,32 @@ def emit(**payload):
 
 def main():
     import tqdm
+    import mlx_whisper.load_models as load_models
+
+    class DownloadProgress(tqdm.tqdm):
+        def __init__(self, *args, **kwargs):
+            self.is_transfer = kwargs.get("desc") == "Downloading bytes"
+            self.last_percent = None
+            kwargs["file"] = io.StringIO()
+            kwargs["disable"] = False
+            super().__init__(*args, **kwargs)
+
+        def update(self, n=1):
+            result = super().update(n)
+            if self.is_transfer and self.total:
+                percent = round(min(100, max(0, self.n / self.total * 100)), 1)
+                if percent != self.last_percent:
+                    emit(status="model_download", percent=percent)
+                    self.last_percent = percent
+            return result
+
+    original_snapshot_download = load_models.snapshot_download
+
+    def snapshot_download_with_progress(*args, **kwargs):
+        kwargs["tqdm_class"] = DownloadProgress
+        return original_snapshot_download(*args, **kwargs)
+
+    load_models.snapshot_download = snapshot_download_with_progress
 
     class Progress(tqdm.tqdm):
         def __init__(self, *args, **kwargs):
