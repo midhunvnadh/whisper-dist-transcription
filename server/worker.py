@@ -43,4 +43,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        emit(status="error", message=f"Worker startup failed: {type(exc).__name__}: {exc}")
+        raise

@@ -2,10 +2,18 @@
 import os
 from pathlib import Path
 
-source_dir = "/Volumes/Personal Data/Data/Recordings"
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+source_dir = os.getenv("WHISPER_SOURCE_DIR", "/Volumes/Personal Data/Data/Recordings")
 transcript_dir = Path(__file__).resolve().parent / "transcripts"
-# One active transcription is sent to each server URL at a time.
-base_urls = ["http://192.168.1.3:8000", "http://192.168.1.2:8000"]
+# Comma-separated URLs; the client sends one active transcription to each server.
+base_urls = [
+    url.strip()
+    for url in os.getenv("WHISPER_BASE_URLS", "http://127.0.0.1:8000").split(",")
+    if url.strip()
+]
 
 
 def files():

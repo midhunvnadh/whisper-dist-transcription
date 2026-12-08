@@ -10,7 +10,12 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-In `client/config.py`, set `source_dir` to the folder containing `.m4a` files and `base_urls` to the transcription server base URLs. The server receives audio files at runtime and does not read the recordings list.
+Copy `.env.example` to `.env` and set `WHISPER_SOURCE_DIR` to the folder containing `.m4a` files and `WHISPER_BASE_URLS` to a comma-separated list of transcription server base URLs. `.env` is ignored by Git. The server receives audio files at runtime and does not read the recordings list.
+
+```sh
+cp .env.example .env
+# Edit .env with your recordings folder and backend URLs.
+```
 
 Start the server in one terminal:
 

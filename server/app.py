@@ -63,6 +63,7 @@ async def transcribe(
                             stdin=asyncio.subprocess.PIPE,
                             stdout=asyncio.subprocess.PIPE,
                             stderr=asyncio.subprocess.DEVNULL,
+                            cwd=Path(__file__).resolve().parent.parent,
                         )
                     slot["process"] = process
                 command = json.dumps({
@@ -83,8 +84,11 @@ async def transcribe(
                 else:
                     slot["process"] = None
                     await messages.put({"status": "error", "message": "Transcription worker stopped"})
-            except Exception:
-                await messages.put({"status": "error", "message": "Could not start transcription worker"})
+            except Exception as exc:
+                await messages.put({
+                    "status": "error",
+                    "message": f"Could not start transcription worker: {type(exc).__name__}: {exc}",
+                })
             finally:
                 if os.path.exists(path):
                     os.unlink(path)
