@@ -4,3 +4,4 @@ uvicorn
 python-multipart
 requests
 python-dotenv
+psutil>=5.9

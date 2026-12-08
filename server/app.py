@@ -11,9 +11,11 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 
+from .metrics import collect_system_usage
+
 app = FastAPI(title="Whisper transcription")
 worker_count = max(1, int(os.getenv("WHISPER_WORKERS", "1")))
-worker_slots = [{"process": None} for _ in range(worker_count)]
+worker_slots = [{"process": None, "gpu_memory": None, "busy": False} for _ in range(worker_count)]
 available_workers = asyncio.Queue()
 for slot in worker_slots:
     available_workers.put_nowait(slot)
@@ -35,7 +37,8 @@ async def health():
                 "python": sys.executable,
             },
         )
-    return {"status": "ok", "workers": worker_count}
+    system = await asyncio.to_thread(collect_system_usage, worker_slots)
+    return {"status": "ok", "workers": worker_count, "system": system}
 
 
 @app.post("/transcribe", response_class=StreamingResponse)
@@ -69,6 +72,7 @@ async def transcribe(
             process = None
             try:
                 slot = await available_workers.get()
+                slot["busy"] = True
                 process = slot["process"]
                 if process is None or process.returncode is not None:
                     process = await asyncio.create_subprocess_exec(
@@ -91,12 +95,18 @@ async def transcribe(
                         payload = json.loads(line)
                     except (ValueError, UnicodeDecodeError):
                         continue
+                    if isinstance(payload.get("gpu_memory"), dict):
+                        slot["gpu_memory"] = payload["gpu_memory"]
                     await messages.put(payload)
                     if payload.get("status") in {"completed", "error"}:
                         break
                 else:
                     slot["process"] = None
+                    slot["gpu_memory"] = None
                     await messages.put({"status": "error", "message": "Transcription worker stopped"})
+                if process.returncode is not None:
+                    slot["process"] = None
+                    slot["gpu_memory"] = None
             except asyncio.CancelledError:
                 if slot is not None:
                     process = slot["process"]
@@ -104,6 +114,7 @@ async def transcribe(
                         process.terminate()
                         await process.wait()
                     slot["process"] = None
+                    slot["gpu_memory"] = None
                 raise
             except Exception as exc:
                 await messages.put({
@@ -114,6 +125,7 @@ async def transcribe(
                 if os.path.exists(path):
                     os.unlink(path)
                 if slot is not None:
+                    slot["busy"] = False
                     available_workers.put_nowait(slot)
                 await messages.put(None)
 

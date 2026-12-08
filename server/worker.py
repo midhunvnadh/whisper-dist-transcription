@@ -9,8 +9,23 @@ def emit(**payload):
     print(json.dumps(payload, ensure_ascii=False), file=sys.__stdout__, flush=True)
 
 
+def memory_usage(mx):
+    metrics = {}
+    for key, method_name in (
+        ("active_bytes", "get_active_memory"),
+        ("cached_bytes", "get_cache_memory"),
+        ("peak_bytes", "get_peak_memory"),
+    ):
+        try:
+            metrics[key] = int(getattr(mx, method_name)())
+        except (AttributeError, RuntimeError, TypeError, ValueError):
+            metrics[key] = 0
+    return metrics
+
+
 def main():
     import tqdm
+    import mlx.core as mx
     import mlx_whisper.load_models as load_models
 
     class DownloadProgress(tqdm.tqdm):
@@ -32,7 +47,7 @@ def main():
             if self.is_transfer and self.total:
                 percent = round(min(100, max(0, self.n / self.total * 100)), 1)
                 if percent != self.last_percent:
-                    emit(status="model_download", percent=percent)
+                    emit(status="model_download", percent=percent, gpu_memory=memory_usage(mx))
                     self.show_download(percent)
                     self.last_percent = percent
             return result
@@ -49,12 +64,16 @@ def main():
         def __init__(self, *args, **kwargs):
             kwargs["file"] = io.StringIO()
             super().__init__(*args, **kwargs)
-            emit(status="processing", percent=0.0)
+            emit(status="processing", percent=0.0, gpu_memory=memory_usage(mx))
 
         def update(self, n=1):
             result = super().update(n)
             if self.total:
-                emit(status="processing", percent=round(min(100, max(0, self.n / self.total * 100)), 1))
+                emit(
+                    status="processing",
+                    percent=round(min(100, max(0, self.n / self.total * 100)), 1),
+                    gpu_memory=memory_usage(mx),
+                )
             return result
 
     tqdm.tqdm = Progress
@@ -63,14 +82,14 @@ def main():
     for line in sys.stdin:
         try:
             job = json.loads(line)
-            emit(status="preparing", percent=None)
+            emit(status="preparing", percent=None, gpu_memory=memory_usage(mx))
             with contextlib.redirect_stdout(sys.stderr):
                 text = transcribe(
                     job["audio_path"],
                     language=job.get("language"),
                     initial_prompt=job.get("initial_prompt"),
                 )
-            emit(status="completed", percent=100.0, text=text)
+            emit(status="completed", percent=100.0, text=text, gpu_memory=memory_usage(mx))
         except Exception as exc:
             emit(status="error", message=str(exc))
 
