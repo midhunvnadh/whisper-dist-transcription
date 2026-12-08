@@ -53,10 +53,9 @@ def render(active: dict, completed: int, skipped: int, failed: int, total: int):
         lines.append(f"{name}\n  Server: {server_url}\n  {status:17} [{bar}] {percent:5.1f}%")
     if not active:
         lines.append("Waiting for recordings…")
-    if sys.stdout.isatty():
-        print("\033[H\033[2J" + "\n".join(lines), flush=True)
-    else:
-        print("\n".join(lines), flush=True)
+    # Redraw one dashboard in place instead of printing a fresh screen per update.
+    sys.stdout.write("\033[2J\033[H" + "\n".join(lines) + "\n")
+    sys.stdout.flush()
 
 
 def healthy_servers():

@@ -1,5 +1,6 @@
 """Local FastAPI endpoint for streaming transcription progress."""
 import asyncio
+import contextlib
 import importlib.util
 import json
 import os
@@ -65,6 +66,7 @@ async def transcribe(
 
         async def run_job():
             slot = None
+            process = None
             try:
                 slot = await available_workers.get()
                 process = slot["process"]
@@ -95,6 +97,14 @@ async def transcribe(
                 else:
                     slot["process"] = None
                     await messages.put({"status": "error", "message": "Transcription worker stopped"})
+            except asyncio.CancelledError:
+                if slot is not None:
+                    process = slot["process"]
+                    if process is not None and process.returncode is None:
+                        process.terminate()
+                        await process.wait()
+                    slot["process"] = None
+                raise
             except Exception as exc:
                 await messages.put({
                     "status": "error",
@@ -109,11 +119,17 @@ async def transcribe(
 
         # Each persistent worker handles a separate upload concurrently and retains
         # its model between jobs; client disconnects don't abandon worker output.
-        asyncio.create_task(run_job())
-        while True:
-            payload = await messages.get()
-            if payload is None:
-                break
-            yield event(payload)
+        job_task = asyncio.create_task(run_job())
+        try:
+            while True:
+                payload = await messages.get()
+                if payload is None:
+                    break
+                yield event(payload)
+        finally:
+            if not job_task.done():
+                job_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await job_task
 
     return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
