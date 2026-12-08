@@ -2,27 +2,28 @@
 
 ## Project structure
 
-- `client/config.py` reads local environment configuration and discovers input recordings.
-- `client/backends.py` checks backend health and worker capacity.
-- `client/transcription.py` uploads one recording and reads its progress stream.
-- `client/dashboard.py` renders batch progress in the terminal.
-- `client/runner.py` schedules recordings across healthy backends and handles retries.
-- `client/main.py` is the command line entry point.
-- `server/app.py` exposes the HTTP API; `server/metrics.py` gathers host and worker usage; `server/worker.py` owns the persistent transcription subprocess; `server/lib.py` wraps the transcription library.
+- `apps/api/src/config.ts` reads environment and path configuration.
+- `apps/api/src/backends.ts` checks transcription-server health and streams individual files.
+- `apps/api/src/job-manager.ts` owns nodes, health monitoring, batch scheduling, persistence, and retries.
+- `apps/api/src/server.ts` defines the Hono API and OpenAPI contract.
+- `apps/api/src/index.ts` starts the Node server.
+- `apps/web/src/` contains the React dashboard, API client, and component tests.
+- `server/app.py`, `server/metrics.py`, `server/worker.py`, and `server/lib.py` implement the MLX transcription service.
 
-Keep each module focused on one responsibility. Put orchestration in `runner.py`, keep the command line entry point small, and avoid circular imports.
+Keep modules focused and avoid circular imports. Keep route validation and API documentation in Hono Zod/OpenAPI schemas. The terminal UI is retired; interactive status belongs in React. Use npm workspaces and Turborepo for the JavaScript monorepo.
 
 ## Runtime behavior
 
-- The client reads backend URLs from `WHISPER_BASE_URLS` and recordings from `WHISPER_SOURCE_DIR`.
-- `/health` returns backend worker capacity and system usage. Keep its response aligned with the client parser, and use the worker count to limit concurrent submissions per backend.
-- Preserve the client's ability to pause on unavailable backends, retry interrupted work, and resume when a backend recovers.
-- The server reads `WHISPER_WORKERS` at startup. Each worker holds its own model copy in memory.
-- Transcripts are written beneath `client/transcripts/`; existing transcripts are skipped.
+- The Node control API reads worker URLs from `WHISPER_BASE_URLS`, recordings from `WHISPER_SOURCE_DIR`, and persisted node state from `WHISPER_CLIENT_STATE`.
+- Worker `/health` responses provide worker capacity and host metrics. Respect the reported capacity when scheduling transcriptions.
+- Preserve health polling, retry and recovery behavior, graceful pause/resume, and live file progress.
+- The API runs on port 8001 by default. Transcription workers run separately through `server.app:app` and use `WHISPER_WORKERS`.
+- Persisted nodes and transcript outputs live under `client/.state/` and `client/transcripts/`; do not commit them.
 
 ## Change conventions
 
-- Use Python 3.12 and the existing dependencies. Keep names and functions explicit and prefer small, typed helpers.
-- Update `README.md` when configuration, setup, or user-visible behavior changes.
+- Use TypeScript for the control API and React frontend. Use Python 3.12 for the MLX worker service.
+- Keep Node/API and Python worker dependencies separate.
+- Run `npm test` and `npm run build` after runtime or UI changes.
+- Update `README.md` when setup, API behavior, or user-visible workflows change.
 - Do not commit `.env`, credentials, recordings, generated transcripts, or local virtual environments.
-- Keep the HTTP contract between `client` and `server` consistent when changing either side.

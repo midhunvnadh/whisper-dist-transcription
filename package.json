@@ -1,0 +1,16 @@
+{
+  "name": "whisper-transcription-control",
+  "private": true,
+  "packageManager": "npm@12.2.0",
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0",
+    "turbo": "^2.5.8"
+  }
+}

@@ -1,11 +1,20 @@
 # Python environments and caches
 .venv/
 venv/
+node_modules/
 __pycache__/
 *.py[cod]
 
 # Local transcription outputs and state
 client/transcripts/
+client/.state/
+apps/web/dist/
+apps/web/coverage/
+apps/api/dist/
+apps/api/coverage/
+.pytest_cache/
+*.tsbuildinfo
+.turbo/
 
 # Environment and local configuration
 .env
