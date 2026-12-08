@@ -57,7 +57,30 @@ def render(active: dict, completed: int, skipped: int, failed: int, total: int):
         print("\n".join(lines), flush=True)
 
 
+def healthy_servers():
+    healthy = []
+    for configured_url in base_urls:
+        base_url = configured_url.strip().rstrip("/")
+        if not base_url:
+            continue
+        try:
+            response = requests.get(f"{base_url}/health", timeout=5)
+            response.raise_for_status()
+            if response.json().get("status") != "ok":
+                raise RuntimeError("unexpected health response")
+            healthy.append(base_url)
+            print(f"Backend ready: {base_url}")
+        except (requests.RequestException, ValueError, RuntimeError) as exc:
+            print(f"Backend unavailable: {base_url} ({exc})")
+    return healthy
+
+
 def main():
+    urls = healthy_servers()
+    if not urls:
+        print("No healthy transcription backends; stopping without starting transcription.")
+        return
+
     transcript_dir.mkdir(parents=True, exist_ok=True)
     recordings = files()
     if not recordings:
@@ -78,10 +101,6 @@ def main():
     active = {}
     completed = failed = 0
     futures = {}
-    urls = [url.rstrip("/") for url in base_urls if url.strip()]
-    if not urls:
-        raise RuntimeError("Add at least one server URL to client/config.py")
-
     with ThreadPoolExecutor(max_workers=len(urls)) as pool:
         pending_iter = iter(pending)
         for url in urls:

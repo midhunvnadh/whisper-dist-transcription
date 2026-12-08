@@ -5,7 +5,7 @@ from pathlib import Path
 source_dir = "/Volumes/Personal Data/Data/Recordings"
 transcript_dir = Path(__file__).resolve().parent / "transcripts"
 # One active transcription is sent to each server URL at a time.
-base_urls = ["http://127.0.0.1:8000"]
+base_urls = ["http://192.168.1.3:8000", "http://192.168.1.2:8000"]
 
 
 def files():

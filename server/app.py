@@ -21,6 +21,11 @@ def event(data: dict) -> str:
     return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
+@app.get("/health")
+async def health():
+    return {"status": "ok", "workers": worker_count}
+
+
 @app.post("/transcribe", response_class=StreamingResponse)
 async def transcribe(
     file: UploadFile = File(...),

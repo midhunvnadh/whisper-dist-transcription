@@ -25,4 +25,4 @@ source .venv/bin/activate
 python -m client.main
 ```
 
-The client uploads configured `.m4a` files, shows live progress, and saves transcripts under `client/transcripts/`. It skips a recording when its corresponding transcript already exists. The client keeps one active request per base URL and assigns the next recording to that URL when it becomes free. Each server runs one persistent worker by default; set `WHISPER_WORKERS` to change that. Each worker keeps its own model copy loaded, so higher worker counts use more memory.
+The client checks each backend's `GET /health` endpoint before submitting work, uploads configured `.m4a` files to healthy backends, shows live progress, and saves transcripts under `client/transcripts/`. It skips a recording when its corresponding transcript already exists. The client keeps one active request per healthy base URL and assigns the next recording to that URL when it becomes free. Each server runs one persistent worker by default; set `WHISPER_WORKERS` to change that. Each worker keeps its own model copy loaded, so higher worker counts use more memory.
