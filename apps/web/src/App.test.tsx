@@ -100,6 +100,27 @@ describe('control room', () => {
     })
   })
 
+  it('filters recordings with the status tabs', async () => {
+    const user = userEvent.setup()
+    renderApp()
+    await screen.findByText('second.m4a')
+    await user.click(screen.getByRole('tab', { name: /In progress/ }))
+    expect(screen.getByText('second.m4a')).toBeInTheDocument()
+    expect(screen.queryByText('first.m4a')).not.toBeInTheDocument()
+  })
+
+  it('asks for confirmation before removing a node', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.state).mockResolvedValue({ ...initialState, nodes: [{ ...initialState.nodes[0], active: 0 }] })
+    renderApp()
+    await screen.findByRole('heading', { name: 'Studio' })
+    await user.click(screen.getByRole('button', { name: 'Remove Studio' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Remove this backend?')
+    await user.click(screen.getByRole('button', { name: 'Remove backend' }))
+    await waitFor(() => expect(api.removeNode).toHaveBeenCalledWith('node-1', expect.anything()))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
   it('applies live server-sent dashboard snapshots', async () => {
     renderApp()
     await screen.findByText('second.m4a')

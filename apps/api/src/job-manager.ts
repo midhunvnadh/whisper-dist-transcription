@@ -3,7 +3,7 @@ import { access, mkdir, readFile, rename, readdir, writeFile } from 'node:fs/pro
 import { basename, dirname, extname, relative, resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { BackendUnavailable, probeBackend, transcribeFile, type BackendHealth } from './backends.js'
-import { initialBackendUrls, nodeStorePath, recordingsDirectory, transcriptsDirectory } from './config.js'
+import { nodeStorePath, recordingsDirectory, transcriptsDirectory } from './config.js'
 
 export type RecordingStatus = 'queued' | 'running' | 'completed' | 'skipped' | 'failed'
 export type JobStatus = 'running' | 'stopping' | 'paused' | 'completed' | 'failed'
@@ -62,7 +62,6 @@ type ManagerOptions = {
   recordingsDir?: string
   outputsDir?: string
   nodeStore?: string
-  initialUrls?: string[]
   probe?: (url: string) => Promise<BackendHealth>
   transcribe?: typeof transcribeFile
   healthIntervalMs?: number
@@ -72,7 +71,6 @@ const defaultOptions = {
   recordingsDir: recordingsDirectory,
   outputsDir: transcriptsDirectory,
   nodeStore: nodeStorePath,
-  initialUrls: initialBackendUrls,
 }
 
 export class JobManager {
@@ -95,15 +93,6 @@ export class JobManager {
     this.probe = resolved.probe ?? probeBackend
     this.transcribe = resolved.transcribe ?? transcribeFile
     this.healthIntervalMs = resolved.healthIntervalMs ?? 5000
-    const initialNodes = new Map<string, URL>()
-    for (const configuredUrl of resolved.initialUrls) {
-      const url = normalizeUrl(configuredUrl)
-      initialNodes.set(url.href.replace(/\/$/, ''), url)
-    }
-    for (const [baseUrl, url] of initialNodes) {
-      const node = createNode(url.hostname || baseUrl, baseUrl)
-      this.nodes.set(node.id, node)
-    }
   }
 
   async start() {
@@ -355,7 +344,10 @@ export class JobManager {
       this.nodes.clear()
       for (const item of stored) this.nodes.set(item.id, createNode(item.name, item.url, item.id))
     } catch (error) {
-      if (isMissingFile(error)) return
+      if (isMissingFile(error)) {
+        await this.#saveNodes()
+        return
+      }
       throw error
     }
   }

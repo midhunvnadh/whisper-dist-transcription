@@ -14,7 +14,7 @@ Keep modules focused and avoid circular imports. Keep route validation and API d
 
 ## Runtime behavior
 
-- The Node control API reads worker URLs from `WHISPER_BASE_URLS`, recordings from `WHISPER_SOURCE_DIR`, and persisted node state from `WHISPER_CLIENT_STATE`.
+- The Node control API loads and persists worker nodes in the JSON file selected by `WHISPER_CLIENT_STATE` (default `client/.state/nodes.json`). The UI is the source for adding and removing nodes. Recordings come from `WHISPER_SOURCE_DIR`.
 - Worker `/health` responses provide worker capacity and host metrics. Respect the reported capacity when scheduling transcriptions.
 - Preserve health polling, retry and recovery behavior, graceful pause/resume, and live file progress.
 - The API runs on port 8001 by default. Transcription workers run separately through `server.app:app` and use `WHISPER_WORKERS`.

@@ -21,14 +21,14 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Set `WHISPER_SOURCE_DIR` and initial worker `WHISPER_BASE_URLS` in `.env`:
+Set `WHISPER_SOURCE_DIR` in `.env`:
 
 ```sh
 cp .env.example .env
-# Set the recordings directory and comma-separated transcription server URLs.
+# Set the recordings directory. Add transcription servers from the dashboard.
 ```
 
-Additional nodes are saved to `client/.state/nodes.json` by default. Set `WHISPER_CLIENT_STATE` to use a different path.
+Transcription servers are loaded from and saved to `client/.state/nodes.json` by default. Add or remove nodes in the dashboard; changes persist across restarts. Set `WHISPER_CLIENT_STATE` to use a different JSON file path. A fresh install creates this file with an empty node list.
 
 ## Development
 

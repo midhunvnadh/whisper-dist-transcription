@@ -19,7 +19,6 @@ describe('Hono control API', () => {
       recordingsDir: join(root, 'recordings'),
       outputsDir: join(root, 'transcripts'),
       nodeStore: join(root, 'nodes.json'),
-      initialUrls: [],
       probe: vi.fn(async () => ({ workers: 2, system: { cpu: { percent: 30 } } })),
     })
     const app = createApp(manager, false)
@@ -59,7 +58,7 @@ describe('Hono control API', () => {
     directories.push(root)
     const manager = new JobManager({
       recordingsDir: join(root, 'recordings'), outputsDir: join(root, 'transcripts'),
-      nodeStore: join(root, 'nodes.json'), initialUrls: [],
+      nodeStore: join(root, 'nodes.json'),
     })
     const app = createApp(manager, false)
     const response = await app.request('/openapi.json')

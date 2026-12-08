@@ -1,10 +1,13 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Activity, ArrowUpRight, Check, ChevronDown, CircleHelp, Cloud, FolderOpen, HardDrive, Layers3, Plus, Radio, ScanLine, Server, X } from 'lucide-react'
+import { Activity, Check, CircleHelp, Cloud, FolderOpen, HardDrive, Layers3, Plus, Radio, ScanLine, Server, X } from 'lucide-react'
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { FilesTable } from './components/FilesTable'
+import { AddNodeDialog } from './components/AddNodeDialog'
+import { ConfirmDialog } from './components/ConfirmDialog'
+import { FileStatusTabs } from './components/FileStatusTabs'
 import { NodeCard } from './components/NodeCard'
 import { api } from './lib/api'
 import { useDashboard } from './lib/useDashboard'
@@ -35,11 +38,10 @@ function averageMetric(nodes: NodeState[], key: 'cpu' | 'memory') {
 export default function App() {
   const { data, isLoading, isError, connected } = useDashboard()
   const [showAddNode, setShowAddNode] = useState(false)
-  const [nodeName, setNodeName] = useState('')
-  const [nodeUrl, setNodeUrl] = useState('')
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState<'all' | 'running' | 'queued' | 'completed' | 'skipped' | 'failed'>('all')
   const [search, setSearch] = useState('')
   const [notice, setNotice] = useState('')
+  const [nodeToRemove, setNodeToRemove] = useState<NodeState | null>(null)
 
   const addNode = useAction(api.addNode)
   const checkNode = useAction(api.checkNode)
@@ -66,12 +68,9 @@ export default function App() {
   const actionError = [addNode.error, checkNode.error, removeNode.error, startJob.error, stopJob.error, resumeJob.error]
     .find(Boolean)?.message
 
-  async function submitNode(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function submitNode(name: string, url: string) {
     try {
-      await addNode.mutateAsync({ name: nodeName, url: nodeUrl })
-      setNodeName('')
-      setNodeUrl('')
+      await addNode.mutateAsync({ name, url })
       setShowAddNode(false)
       setNotice('Backend added and health checked.')
       window.setTimeout(() => setNotice(''), 3500)
@@ -90,10 +89,11 @@ export default function App() {
     }
   }
 
-  async function onRemoveNode(node: NodeState) {
-    if (!window.confirm(`Remove ${node.name} from the node pool?`)) return
+  async function confirmRemoveNode() {
+    if (!nodeToRemove) return
     try {
-      await removeNode.mutateAsync(node.id)
+      await removeNode.mutateAsync(nodeToRemove.id)
+      setNodeToRemove(null)
     } catch {
       // The mutation error is shown in the dashboard banner.
     }
@@ -173,20 +173,9 @@ export default function App() {
           <div className="panel nodes-panel">
             <div className="panel-heading">
               <div><div className="section-kicker">COMPUTE FLEET</div><h2>Transcription nodes <span className="count-badge">{state.nodes.length}</span></h2></div>
-              <button className="button button--outline button--small" onClick={() => setShowAddNode((visible) => !visible)}><Plus size={15} />Add node</button>
+              <button className="button button--outline button--small" onClick={() => setShowAddNode(true)}><Plus size={15} />Add node</button>
             </div>
-            {showAddNode && (
-              <form className="add-node-form" onSubmit={submitNode}>
-                <div className="form-heading"><div><h3>Connect a backend</h3><p>Add a Whisper server to this pool.</p></div><button type="button" className="icon-button" aria-label="Close form" onClick={() => setShowAddNode(false)}><X size={16} /></button></div>
-                <div className="form-fields">
-                  <label>Display name<input value={nodeName} onChange={(event) => setNodeName(event.target.value)} placeholder="Studio Mac mini" required maxLength={100} /></label>
-                  <label>Base URL<input value={nodeUrl} onChange={(event) => setNodeUrl(event.target.value)} placeholder="http://192.168.1.20:8000" type="url" required /></label>
-                  <button className="button button--primary button--small" disabled={addNode.isPending}>{addNode.isPending ? 'Checking…' : 'Add and check'}<ArrowUpRight size={15} /></button>
-                </div>
-                {addNode.error && <p className="form-error">{addNode.error.message}</p>}
-              </form>
-            )}
-            {state.nodes.length ? <div className="nodes-list">{state.nodes.map((node) => <NodeCard key={node.id} node={node} checking={checkNode.isPending && checkNode.variables === node.id} onCheck={onCheckNode} onRemove={(value) => void onRemoveNode(value)} />)}</div> : (
+            {state.nodes.length ? <div className="nodes-list">{state.nodes.map((node) => <NodeCard key={node.id} node={node} checking={checkNode.isPending && checkNode.variables === node.id} onCheck={onCheckNode} onRemove={setNodeToRemove} />)}</div> : (
               <div className="empty-state empty-state--compact"><div className="empty-icon"><Cloud /></div><h3>No nodes connected</h3><p>Add a backend URL to begin monitoring your Whisper fleet.</p><button className="button button--primary button--small" onClick={() => setShowAddNode(true)}><Plus size={15} />Add first node</button></div>
             )}
           </div>
@@ -218,15 +207,17 @@ export default function App() {
             <div><div className="section-kicker">WORK QUEUE</div><h2>Recordings <span className="count-badge">{job?.total ?? 0}</span></h2></div>
             <div className="file-tools">
               <label className="search-box"><span className="sr-only">Search recordings</span><ScanLine size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a recording…" /></label>
-              <label className="filter-select"><span className="sr-only">Filter recordings</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">All files</option><option value="running">In progress</option><option value="queued">Queued</option><option value="completed">Completed</option><option value="skipped">Skipped</option><option value="failed">Failed</option></select><ChevronDown size={13} /></label>
             </div>
           </div>
+          <FileStatusTabs value={filter} onChange={setFilter} counts={job?.counts ?? null} total={job?.total ?? 0} />
           <FilesTable files={filteredFiles} />
           {files.length > 0 && <div className="table-footer">Showing {filteredFiles.length} of {files.length} recordings<span>{job?.counts.running ?? 0} active across {activeNodes} healthy nodes</span></div>}
         </section>
 
         <footer className="page-footer"><span>WHISPER TRANSCRIPTION CONTROL</span><span>Local-first · Private by design</span></footer>
       </div>
+      <AddNodeDialog open={showAddNode} onOpenChange={setShowAddNode} pending={addNode.isPending} error={addNode.error?.message} onSubmit={(name, url) => void submitNode(name, url)} />
+      <ConfirmDialog nodeName={nodeToRemove?.name ?? null} pending={removeNode.isPending} error={removeNode.error?.message} onOpenChange={(open) => { if (!open && !removeNode.isPending) setNodeToRemove(null) }} onConfirm={() => void confirmRemoveNode()} />
     </main>
   )
 }

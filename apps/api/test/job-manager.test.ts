@@ -7,18 +7,26 @@ import { JobManager } from '../src/job-manager.js'
 
 const directories: string[] = []
 
-async function fixture(initialUrls: string[] = [], overrides: Record<string, unknown> = {}) {
+async function fixture(savedNodeUrls: string[] = [], overrides: Record<string, unknown> = {}) {
   const root = await mkdtemp(join(tmpdir(), 'whisper-manager-'))
   directories.push(root)
   const recordingsDir = join(root, 'recordings')
   const outputsDir = join(root, 'transcripts')
+  const nodeStore = join(root, 'state', 'nodes.json')
   await mkdir(recordingsDir, { recursive: true })
+  if (savedNodeUrls.length) {
+    await mkdir(dirname(nodeStore), { recursive: true })
+    await writeFile(nodeStore, `${JSON.stringify(savedNodeUrls.map((url, index) => ({
+      id: `saved-node-${index + 1}`,
+      name: new URL(url).hostname,
+      url: url.replace(/\/$/, ''),
+    })), null, 2)}\n`)
+  }
   const health: BackendHealth = { workers: 1, system: { cpu: { percent: 12 } } }
   const manager = new JobManager({
     recordingsDir,
     outputsDir,
-    nodeStore: join(root, 'state', 'nodes.json'),
-    initialUrls,
+    nodeStore,
     probe: vi.fn(async () => health),
     healthIntervalMs: 50,
     ...overrides,
@@ -43,6 +51,7 @@ describe('JobManager', () => {
   it('persists added nodes and rejects duplicate or invalid URLs', async () => {
     const { manager, root } = await fixture()
     await manager.start()
+    expect(JSON.parse(await readFile(join(root, 'state', 'nodes.json'), 'utf8'))).toEqual([])
     const node = await manager.addNode('Studio', 'http://studio.local:8000/')
     expect(node.available).toBe(true)
     expect(node.capacity).toBe(1)
@@ -52,6 +61,18 @@ describe('JobManager', () => {
     const stored = JSON.parse(await readFile(join(root, 'state', 'nodes.json'), 'utf8'))
     expect(stored).toHaveLength(1)
     await manager.close()
+
+    const restored = new JobManager({
+      recordingsDir: join(root, 'recordings'),
+      outputsDir: join(root, 'transcripts'),
+      nodeStore: join(root, 'state', 'nodes.json'),
+      probe: vi.fn(async () => health),
+    })
+    await restored.start()
+    expect(restored.snapshot().nodes.map(({ id, name, url }) => ({ id, name, url }))).toEqual(stored)
+    await restored.removeNode(node.id)
+    expect(JSON.parse(await readFile(join(root, 'state', 'nodes.json'), 'utf8'))).toEqual([])
+    await restored.close()
   })
 
   it('tracks completed and already-transcribed recordings', async () => {
