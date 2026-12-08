@@ -1,5 +1,6 @@
 """Local FastAPI endpoint for streaming transcription progress."""
 import asyncio
+import importlib.util
 import json
 import os
 import sys
@@ -23,6 +24,12 @@ def event(data: dict) -> str:
 
 @app.get("/health")
 async def health():
+    missing = [name for name in ("mlx", "mlx_whisper") if importlib.util.find_spec(name) is None]
+    if missing:
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "missing_modules": missing},
+        )
     return {"status": "ok", "workers": worker_count}
 
 
