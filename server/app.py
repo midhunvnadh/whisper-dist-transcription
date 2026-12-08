@@ -1,0 +1,99 @@
+"""Local FastAPI endpoint for streaming transcription progress."""
+import asyncio
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import StreamingResponse
+
+app = FastAPI(title="Whisper transcription")
+worker_count = max(1, int(os.getenv("WHISPER_WORKERS", "1")))
+worker_slots = [{"process": None} for _ in range(worker_count)]
+available_workers = asyncio.Queue()
+for slot in worker_slots:
+    available_workers.put_nowait(slot)
+
+
+def event(data: dict) -> str:
+    return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@app.post("/transcribe", response_class=StreamingResponse)
+async def transcribe(
+    file: UploadFile = File(...),
+    language: str | None = Form(default=None),
+    initial_prompt: str | None = Form(default=None),
+):
+    suffix = Path(file.filename or "").suffix.lower()
+    if suffix not in {".wav", ".flac", ".m4a", ".mp3"}:
+        raise HTTPException(status_code=400, detail="Unsupported audio file type")
+    temp = tempfile.NamedTemporaryFile(prefix="whisper-", suffix=suffix, delete=False)
+    path = temp.name
+    try:
+        while chunk := await file.read(1024 * 1024):
+            temp.write(chunk)
+    except Exception:
+        temp.close()
+        os.unlink(path)
+        raise
+    finally:
+        await file.close()
+    temp.close()
+
+    async def stream():
+        yield event({"status": "queued", "file": file.filename})
+        messages = asyncio.Queue()
+
+        async def run_job():
+            slot = None
+            try:
+                slot = await available_workers.get()
+                process = slot["process"]
+                if process is None or process.returncode is not None:
+                    process = await asyncio.create_subprocess_exec(
+                            sys.executable, "-m", "server.worker",
+                            stdin=asyncio.subprocess.PIPE,
+                            stdout=asyncio.subprocess.PIPE,
+                            stderr=asyncio.subprocess.DEVNULL,
+                        )
+                    slot["process"] = process
+                command = json.dumps({
+                    "audio_path": path,
+                    "language": language,
+                    "initial_prompt": initial_prompt,
+                })
+                process.stdin.write((command + "\n").encode())
+                await process.stdin.drain()
+                while line := await process.stdout.readline():
+                    try:
+                        payload = json.loads(line)
+                    except (ValueError, UnicodeDecodeError):
+                        continue
+                    await messages.put(payload)
+                    if payload.get("status") in {"completed", "error"}:
+                        break
+                else:
+                    slot["process"] = None
+                    await messages.put({"status": "error", "message": "Transcription worker stopped"})
+            except Exception:
+                await messages.put({"status": "error", "message": "Could not start transcription worker"})
+            finally:
+                if os.path.exists(path):
+                    os.unlink(path)
+                if slot is not None:
+                    available_workers.put_nowait(slot)
+                await messages.put(None)
+
+        # Each persistent worker handles a separate upload concurrently and retains
+        # its model between jobs; client disconnects don't abandon worker output.
+        asyncio.create_task(run_job())
+        while True:
+            payload = await messages.get()
+            if payload is None:
+                break
+            yield event(payload)
+
+    return StreamingResponse(stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

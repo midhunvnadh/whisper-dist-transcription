@@ -1,0 +1,5 @@
+mlx-whisper==0.4.3
+fastapi
+uvicorn
+python-multipart
+requests
