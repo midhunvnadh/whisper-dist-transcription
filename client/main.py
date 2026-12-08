@@ -65,7 +65,8 @@ def healthy_servers():
             continue
         try:
             response = requests.get(f"{base_url}/health", timeout=5)
-            response.raise_for_status()
+            if not response.ok:
+                raise RuntimeError(f"HTTP {response.status_code}: {response.text[:500]}")
             if response.json().get("status") != "ok":
                 raise RuntimeError("unexpected health response")
             healthy.append(base_url)
