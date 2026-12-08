@@ -46,11 +46,11 @@ def transcribe_recording(path: str, output: Path, base_url: str, updates: queue.
 
 def render(active: dict, completed: int, skipped: int, failed: int, total: int):
     lines = [f"Whisper batch transcription  |  Done {completed}/{total}  Skipped {skipped}  Failed {failed}"]
-    for name, (status, percent) in active.items():
+    for name, (status, percent, server_url) in active.items():
         width = 24
         filled = round(width * percent / 100)
         bar = "█" * filled + "░" * (width - filled)
-        lines.append(f"{name}\n  {status:17} [{bar}] {percent:5.1f}%")
+        lines.append(f"{name}\n  Server: {server_url}\n  {status:17} [{bar}] {percent:5.1f}%")
     if not active:
         lines.append("Waiting for recordings…")
     if sys.stdout.isatty():
@@ -111,7 +111,7 @@ def main():
                 path, output, name = next(pending_iter)
             except StopIteration:
                 break
-            active[name] = ("Starting", 0)
+            active[name] = ("Starting", 0, url)
             futures[pool.submit(transcribe_recording, path, output, url, updates)] = (path, name, url)
         render(active, completed, skipped, failed, len(recordings))
 
@@ -121,9 +121,9 @@ def main():
                     path, status, percent = updates.get_nowait()
                 except queue.Empty:
                     break
-                for candidate, name, _url in futures.values():
+                for candidate, name, url in futures.values():
                     if candidate == path:
-                        active[name] = (status, percent)
+                        active[name] = (status, percent, url)
                         break
             done, _ = wait(futures, timeout=0.2, return_when=FIRST_COMPLETED)
             for future in done:
@@ -134,12 +134,12 @@ def main():
                     active.pop(name, None)
                 except (requests.RequestException, RuntimeError, OSError, ValueError) as exc:
                     failed += 1
-                    active[name] = (f"Failed: {exc}", 0)
+                    active[name] = (f"Failed: {exc}", 0, url)
                 try:
                     path, output, next_name = next(pending_iter)
                 except StopIteration:
                     continue
-                active[next_name] = ("Starting", 0)
+                active[next_name] = ("Starting", 0, url)
                 futures[pool.submit(transcribe_recording, path, output, url, updates)] = (path, next_name, url)
             render(active, completed, skipped, failed, len(recordings))
 

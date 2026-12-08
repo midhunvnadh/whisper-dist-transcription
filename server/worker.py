@@ -21,12 +21,19 @@ def main():
             kwargs["disable"] = False
             super().__init__(*args, **kwargs)
 
+        def show_download(self, percent):
+            width = 28
+            filled = round(width * percent / 100)
+            bar = "█" * filled + "░" * (width - filled)
+            print(f"\rModel download [{bar}] {percent:5.1f}%", file=sys.stderr, end="\n" if percent >= 100 else "", flush=True)
+
         def update(self, n=1):
             result = super().update(n)
             if self.is_transfer and self.total:
                 percent = round(min(100, max(0, self.n / self.total * 100)), 1)
                 if percent != self.last_percent:
                     emit(status="model_download", percent=percent)
+                    self.show_download(percent)
                     self.last_percent = percent
             return result
 

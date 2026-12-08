@@ -73,7 +73,7 @@ async def transcribe(
                             sys.executable, "-m", "server.worker",
                             stdin=asyncio.subprocess.PIPE,
                             stdout=asyncio.subprocess.PIPE,
-                            stderr=asyncio.subprocess.DEVNULL,
+                            stderr=None,
                             cwd=Path(__file__).resolve().parent.parent,
                         )
                     slot["process"] = process
