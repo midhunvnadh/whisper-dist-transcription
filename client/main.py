@@ -1,4 +1,4 @@
-"""Transcribe configured M4A recordings with two concurrent uploads."""
+"""Transcribe configured M4A recordings up to backend worker capacity."""
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 import json
 import queue
@@ -68,20 +68,27 @@ def healthy_servers():
             response = requests.get(f"{base_url}/health", timeout=5)
             if not response.ok:
                 raise RuntimeError(f"HTTP {response.status_code}: {response.text[:500]}")
-            if response.json().get("status") != "ok":
+            health = response.json()
+            if not isinstance(health, dict):
                 raise RuntimeError("unexpected health response")
-            healthy.append(base_url)
-            print(f"Backend ready: {base_url}")
-        except (requests.RequestException, ValueError, RuntimeError) as exc:
+            if health.get("status") != "ok":
+                raise RuntimeError("unexpected health response")
+            workers = int(health.get("workers", 1))
+            if workers < 1:
+                raise RuntimeError("health response must report at least one worker")
+            healthy.append((base_url, workers))
+            print(f"Backend ready: {base_url} ({workers} worker{'s' if workers != 1 else ''})")
+        except (requests.RequestException, TypeError, ValueError, RuntimeError) as exc:
             print(f"Backend unavailable: {base_url} ({exc})")
     return healthy
 
 
 def main():
-    urls = healthy_servers()
-    if not urls:
+    servers = healthy_servers()
+    if not servers:
         print("No healthy transcription backends; stopping without starting transcription.")
         return
+    slots = [url for url, workers in servers for _ in range(workers)]
 
     transcript_dir.mkdir(parents=True, exist_ok=True)
     recordings = files()
@@ -103,9 +110,9 @@ def main():
     active = {}
     completed = failed = 0
     futures = {}
-    with ThreadPoolExecutor(max_workers=len(urls)) as pool:
+    with ThreadPoolExecutor(max_workers=len(slots)) as pool:
         pending_iter = iter(pending)
-        for url in urls:
+        for url in slots:
             try:
                 path, output, name = next(pending_iter)
             except StopIteration:

@@ -8,7 +8,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 source_dir = os.getenv("WHISPER_SOURCE_DIR", "/Volumes/Personal Data/Data/Recordings")
 transcript_dir = Path(__file__).resolve().parent / "transcripts"
-# Comma-separated URLs; the client sends one active transcription to each server.
+# Comma-separated URLs; each server's /health response sets its client concurrency.
 base_urls = [
     url.strip()
     for url in os.getenv("WHISPER_BASE_URLS", "http://127.0.0.1:8000").split(",")

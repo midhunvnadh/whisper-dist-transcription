@@ -9,6 +9,7 @@ import time
 def transcribe(
     audio_path: str,
     language: str | None = None,
+    initial_prompt: str | None = None,
 ) -> str:
     mx.set_default_device(mx.gpu)
 
@@ -32,7 +33,7 @@ def transcribe(
             compression_ratio_threshold=2.4,
             logprob_threshold=-1.0,
             no_speech_threshold=0.6,
-            initial_prompt=(
+            initial_prompt= initial_prompt or (
                 "മലയാളം, English, हिन्दी. "
                 "ഇത് മലയാളത്തിലുള്ള സംഭാഷണമാണ്. "
                 "This conversation contains English. "
