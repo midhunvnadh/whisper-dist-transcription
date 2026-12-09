@@ -7,7 +7,9 @@
     "dev": "turbo run dev --parallel",
     "build": "turbo run build",
     "test": "turbo run test",
-    "typecheck": "turbo run typecheck"
+    "typecheck": "turbo run typecheck",
+    "clean": "rm -rf client/transcripts",
+    "start:server": ".venv/bin/python -m uvicorn server.app:app --reload --host 0.0.0.0 --port 8000"
   },
   "devDependencies": {
     "jsdom": "^26.1.0",

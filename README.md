@@ -1,6 +1,6 @@
 # Whisper transcription control room
 
-A local Node.js control API and React dashboard for scheduling recordings across Whisper servers. The API uses Hono; npm workspaces and Turborepo run the API and web app together. The dashboard supports adding/removing nodes, health checks, starting/pausing/resuming batches, resource monitoring, and per-file progress.
+A local Node.js control API and React dashboard for scheduling recordings across local Gemma 4 transcription servers. The API uses Hono; npm workspaces and Turborepo run the API and web app together. The dashboard supports adding/removing nodes, health checks, starting/pausing/resuming batches, resource monitoring, and per-file progress.
 
 ## Requirements
 
@@ -25,20 +25,20 @@ Set `WHISPER_SOURCE_DIR` in `.env`:
 
 ```sh
 cp .env.example .env
-# Set the recordings directory. Add transcription servers from the dashboard.
+# Set the recordings directory and, optionally, a different Gemma Hugging Face model ID.
 ```
 
 Transcription servers are loaded from and saved to `client/.state/nodes.json` by default. Add or remove nodes in the dashboard; changes persist across restarts. Set `WHISPER_CLIENT_STATE` to use a different JSON file path. A fresh install creates this file with an empty node list.
 
 ## Development
 
-Run both the Hono API and Vite development server through Turborepo:
+Run the Hono API, Vite development server, and local transcription server through Turborepo:
 
 ```sh
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. The API listens on `http://127.0.0.1:8001`; its interactive OpenAPI docs are at `/docs` and its OpenAPI document is at `/openapi.json`.
+Open `http://127.0.0.1:5173`. The API listens on `http://127.0.0.1:8001`; its interactive OpenAPI docs are at `/docs` and its OpenAPI document is at `/openapi.json`. The local transcription server listens on port 8000 and requires the `.venv` setup above.
 
 For a single-process deployment, build the web workspace and run the API. Hono serves the built React app when `apps/web/dist` exists:
 
@@ -49,7 +49,9 @@ npm run start --workspace @whisper/api
 
 ## Transcription servers
 
-Run `server.app:app` on each machine that processes audio. Configure `WHISPER_WORKERS` per server before starting it; `/health` reports its capacity. Install `requirements.txt` and restart deployed servers after dependency changes. Each worker keeps its own model copy in memory.
+Run `server.app:app` on each Apple Silicon machine that processes audio. Configure `WHISPER_WORKERS` per server before starting it; `/health` reports its capacity and model ID. The default model is the 8-bit `mlx-community/gemma-4-e4b-it-8bit` checkpoint on Hugging Face (about 8.91 GB of model files). E4B supports audio input and multilingual speech recognition. Accept the model terms on Hugging Face before the first download; each worker downloads the model on first use, caches it locally, and keeps it in memory. Set `GEMMA_MODEL_ID` to select another compatible MLX-VLM checkpoint.
+
+The worker decodes WAV, FLAC, M4A, and MP3 input and transcribes it as overlapping segments under Gemma 4's 30-second audio window. Progress reports the current segment and completed portion of the file. Transcript text from neighboring segments is joined with repeated overlap words removed.
 
 The control API checks nodes every five seconds and supports an on-demand health check. It schedules no more simultaneous requests than each server's `/health` worker count. Network-failed recordings are retried on another healthy server. Pausing stops new assignments and lets active recordings finish. If all servers are unavailable, the batch waits for one to recover.
 
@@ -72,4 +74,5 @@ Run backend and frontend unit tests, then build/typecheck both workspaces:
 ```sh
 npm test
 npm run build
+.venv/bin/python -m unittest discover -s server/tests
 ```

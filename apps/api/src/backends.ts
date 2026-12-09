@@ -78,7 +78,9 @@ export async function transcribeFile(
     if (status === 'model_download') {
       update('Downloading model', numberField(message, 'percent'))
     }
-    if (status === 'processing') update('Transcribing', numberField(message, 'percent'))
+    if (status === 'processing') {
+      update(stringField(message, 'stage') ?? 'Transcribing', numberField(message, 'percent'))
+    }
     if (status === 'completed' && 'text' in message && typeof message.text === 'string') {
       transcript = message.text
       update('Saving transcript', 100)
@@ -111,4 +113,9 @@ export async function transcribeFile(
 function numberField(value: object, field: string): number {
   const candidate = (value as Record<string, unknown>)[field]
   return typeof candidate === 'number' ? candidate : 0
+}
+
+function stringField(value: object, field: string): string | null {
+  const candidate = (value as Record<string, unknown>)[field]
+  return typeof candidate === 'string' ? candidate : null
 }

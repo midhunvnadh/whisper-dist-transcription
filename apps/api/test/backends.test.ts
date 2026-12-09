@@ -26,7 +26,7 @@ describe('transcription backend client', () => {
         response.writeHead(200, { 'content-type': 'text/event-stream' })
         response.end([
           'data: {"status":"preparing"}',
-          'data: {"status":"processing","percent":45}',
+          'data: {"status":"processing","stage":"Transcribing segment 2/3","percent":45}',
           'data: {"status":"completed","text":"hello world"}',
           '',
         ].join('\n\n'))
@@ -47,7 +47,7 @@ describe('transcription backend client', () => {
       await expect(probeBackend(baseUrl)).resolves.toEqual({ workers: 4, system: { cpu: { percent: 25 } } })
       await transcribeFile(input, output, baseUrl, (stage, percent) => progress.push([stage, percent]))
       expect(await readFile(output, 'utf8')).toBe('hello world\n')
-      expect(progress).toEqual([['Loading model', 0], ['Transcribing', 45], ['Saving transcript', 100]])
+      expect(progress).toEqual([['Loading model', 0], ['Transcribing segment 2/3', 45], ['Saving transcript', 100]])
       expect(uploadedBody).toContain('filename="sample.m4a"')
       expect(uploadedBody).toContain('sample audio bytes')
     } finally {

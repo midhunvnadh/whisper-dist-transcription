@@ -11,9 +11,10 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 
+from .gemma import configured_model_id
 from .metrics import collect_system_usage
 
-app = FastAPI(title="Whisper transcription")
+app = FastAPI(title="Gemma 4 transcription")
 worker_count = max(1, int(os.getenv("WHISPER_WORKERS", "1")))
 worker_slots = [{"process": None, "gpu_memory": None, "busy": False} for _ in range(worker_count)]
 available_workers = asyncio.Queue()
@@ -27,7 +28,7 @@ def event(data: dict) -> str:
 
 @app.get("/health")
 async def health():
-    missing = [name for name in ("mlx", "mlx_whisper") if importlib.util.find_spec(name) is None]
+    missing = [name for name in ("mlx", "mlx_vlm", "av") if importlib.util.find_spec(name) is None]
     if missing:
         raise HTTPException(
             status_code=503,
@@ -38,7 +39,7 @@ async def health():
             },
         )
     system = await asyncio.to_thread(collect_system_usage, worker_slots)
-    return {"status": "ok", "workers": worker_count, "system": system}
+    return {"status": "ok", "workers": worker_count, "model": configured_model_id(), "system": system}
 
 
 @app.post("/transcribe", response_class=StreamingResponse)
@@ -50,7 +51,7 @@ async def transcribe(
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in {".wav", ".flac", ".m4a", ".mp3"}:
         raise HTTPException(status_code=400, detail="Unsupported audio file type")
-    temp = tempfile.NamedTemporaryFile(prefix="whisper-", suffix=suffix, delete=False)
+    temp = tempfile.NamedTemporaryFile(prefix="gemma-", suffix=suffix, delete=False)
     path = temp.name
     try:
         while chunk := await file.read(1024 * 1024):

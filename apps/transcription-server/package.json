@@ -1,0 +1,7 @@
+{
+  "name": "@whisper/transcription-server",
+  "private": true,
+  "scripts": {
+    "dev": "npm run start:server --prefix ../.."
+  }
+}
