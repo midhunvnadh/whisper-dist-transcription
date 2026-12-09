@@ -146,12 +146,15 @@ h1 { margin: 10px 0 5px; font: 700 34px 'Manrope Variable', sans-serif; letter-s
 .files-table { width: 100%; border-collapse: collapse; text-align: left; }
 .files-table th { position: sticky; top: 0; z-index: 1; padding: 11px 12px; color: #a0a59d; background: #fff; font: 500 9px var(--mono); letter-spacing: .45px; text-transform: uppercase; }
 .files-table td { padding: 12px; border-top: 1px solid #f0f2ee; vertical-align: middle; }
+.files-table .virtual-spacer td { padding: 0; border: 0; }
 .file-name { max-width: 420px; overflow: hidden; color: #535a51; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .file-status { display: inline-flex; align-items: center; gap: 6px; color: #91978e; font-size: 10px; white-space: nowrap; }.file-status--running { color: #637fae; }.file-status--completed { color: #548766; }.file-status--failed { color: #b36d5e; }.file-status--skipped { color: #9b956d; }
 .file-error { overflow: hidden; max-width: 200px; margin-top: 4px; color: #b17668; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .file-progress { display: flex; align-items: center; gap: 8px; min-width: 125px; }.file-progress__track { width: 85px; height: 4px; }.file-progress__track span { background: #8ca3ca; }.file-progress__track span.is-complete { background: #6da77d; }.file-progress > span { width: 30px; color: #a0a69d; font: 9px var(--mono); }
 .file-node { color: #8b9288; font-size: 10px; }
 .table-footer { display: flex; justify-content: space-between; padding: 12px 12px 14px; color: #9ba198; border-top: 1px solid #eff1ed; font-size: 9px; }
+.file-pagination { display: flex; align-items: center; gap: 8px; }
+.file-pagination > span { min-width: 72px; text-align: center; }
 .empty-state { display: flex; min-height: 270px; flex-direction: column; justify-content: center; align-items: center; text-align: center; }.empty-state--compact { min-height: 205px; margin-top: 14px; border: 1px dashed #e3e8e1; border-radius: 10px; background: #fbfcfa; }
 .empty-icon { width: 40px; height: 40px; display: grid; place-items: center; margin-bottom: 10px; color: #83a48b; border-radius: 12px; background: #eef5ef; }.empty-state h3 { margin: 0 0 5px; font: 650 12px 'Manrope Variable'; }.empty-state p { max-width: 310px; margin: 0 0 14px; color: #9da39a; font-size: 10px; line-height: 1.55; }
 .page-footer { display: flex; justify-content: space-between; padding: 21px 2px 0; color: #aab0a6; font: 9px var(--mono); letter-spacing: .45px; }
@@ -228,6 +231,6 @@ body { font-size: 14px; line-height: 1.5; }
   .nodes-list { grid-template-columns: 1fr; }
   .files-heading { align-items: start; flex-direction: column; }.file-tools { width: 100%; }.search-box { flex: 1; }.search-box input { width: 100%; }
   .files-table { min-width: 610px; }.files-scroll { margin: 0 -15px; padding: 0 15px; }
-  .table-footer { gap: 10px; }.table-footer span { text-align: right; }
+  .table-footer { align-items: center; flex-wrap: wrap; gap: 10px; }.table-footer > span { text-align: right; }.file-pagination { order: 3; width: 100%; justify-content: center; }
   .page-footer { font-size: 8px; }
 }

@@ -3,9 +3,17 @@ import contextlib
 import json
 import sys
 
+TRANSCRIPT_CHUNK_CHARS = 8_192
+
 
 def emit(**payload):
     print(json.dumps(payload, ensure_ascii=False), file=sys.__stdout__, flush=True)
+
+
+def emit_transcript(text: str):
+    """Write transcript chunks small enough for the parent's line reader."""
+    for offset in range(0, len(text), TRANSCRIPT_CHUNK_CHARS):
+        emit(status="transcript_chunk", text=text[offset:offset + TRANSCRIPT_CHUNK_CHARS])
 
 
 def memory_usage(mx):
@@ -47,7 +55,8 @@ def main():
                     initial_prompt=job.get("initial_prompt"),
                     progress=report,
                 )
-            emit(status="completed", percent=100.0, text=text, gpu_memory=memory_usage(mx))
+            emit_transcript(text)
+            emit(status="completed", percent=100.0, gpu_memory=memory_usage(mx))
         except Exception as exc:
             emit(status="error", message=f"{type(exc).__name__}: {exc}")
 

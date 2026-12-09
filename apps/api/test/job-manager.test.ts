@@ -96,7 +96,31 @@ describe('JobManager', () => {
     expect(job.counts.skipped).toBe(1)
     expect(job.processed).toBe(2)
     expect(job.remaining).toBe(0)
+    expect(manager.listJobFiles(job.id, { offset: 0, limit: 1, status: 'completed' })).toMatchObject({
+      total: 1,
+      files: [{ id: 'nested/first.m4a', status: 'completed', node_name: 'node.local' }],
+    })
+    expect(manager.listJobFiles(job.id, { offset: 0, limit: 10, status: 'skipped' }).total).toBe(1)
     expect(await readFile(join(outputsDir, 'nested', 'first.txt'), 'utf8')).toBe('transcript\n')
+    await manager.close()
+  })
+
+  it('pages and searches job files without exposing recording paths', async () => {
+    const { manager, recordingsDir } = await fixture()
+    await mkdir(join(recordingsDir, 'nested'), { recursive: true })
+    await writeFile(join(recordingsDir, 'alpha.m4a'), 'audio')
+    await writeFile(join(recordingsDir, 'nested', 'beta.m4a'), 'audio')
+    await manager.start()
+    const job = await manager.startJob()
+
+    const firstPage = manager.listJobFiles(job!.id, { offset: 0, limit: 1 })
+    expect(firstPage.files).toHaveLength(1)
+    expect(firstPage.total).toBe(2)
+    expect(firstPage.files[0]).not.toHaveProperty('path')
+
+    const search = manager.listJobFiles(job!.id, { offset: 0, limit: 10, search: 'BETA' })
+    expect(search.total).toBe(1)
+    expect(search.files[0].name).toBe('nested/beta.m4a')
     await manager.close()
   })
 

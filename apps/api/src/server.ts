@@ -46,7 +46,12 @@ const JobSchema = z.object({
     queued: z.number().int(), running: z.number().int(), completed: z.number().int(),
     skipped: z.number().int(), failed: z.number().int(),
   }),
+})
+const JobFilesSchema = z.object({
   files: z.array(RecordingSchema),
+  total: z.number().int(),
+  offset: z.number().int(),
+  limit: z.number().int(),
 })
 const StateSchema = z.object({
   nodes: z.array(NodeSchema),
@@ -140,6 +145,26 @@ const resumeJobRoute = createRoute({
   },
 })
 
+const jobFilesRoute = createRoute({
+  method: 'get',
+  path: '/api/jobs/{jobId}/files',
+  tags: ['jobs'],
+  summary: 'List a filtered page of recordings in a batch',
+  request: {
+    params: z.object({ jobId: z.string() }),
+    query: z.object({
+      offset: z.coerce.number().int().min(0).default(0),
+      limit: z.coerce.number().int().min(1).max(100).default(100),
+      status: z.enum(['queued', 'running', 'completed', 'skipped', 'failed']).optional(),
+      search: z.string().trim().max(200).optional(),
+    }),
+  },
+  responses: {
+    200: { description: 'A page of matching recordings', content: { 'application/json': { schema: JobFilesSchema } } },
+    ...domainErrorResponses,
+  },
+})
+
 export function createApp(manager = new JobManager(), serveFrontend = true) {
   const app = new OpenAPIHono()
   app.use('/api/*', cors({
@@ -210,6 +235,16 @@ export function createApp(manager = new JobManager(), serveFrontend = true) {
     try {
       const { jobId } = context.req.valid('param')
       return context.json(manager.resumeJob(jobId), 200)
+    } catch (error) {
+      return domainError(context, error)
+    }
+  })
+
+  app.openapi(jobFilesRoute, (context) => {
+    try {
+      const { jobId } = context.req.valid('param')
+      const { offset, limit, status, search } = context.req.valid('query')
+      return context.json(manager.listJobFiles(jobId, { offset, limit, status, search }), 200)
     } catch (error) {
       return domainError(context, error)
     }

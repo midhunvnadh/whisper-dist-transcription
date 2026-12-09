@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Activity, Check, CircleHelp, Cloud, FolderOpen, HardDrive, Layers3, Plus, Radio, ScanLine, Server, X } from 'lucide-react'
 import {
@@ -11,7 +11,8 @@ import { FileStatusTabs } from './components/FileStatusTabs'
 import { NodeCard } from './components/NodeCard'
 import { api } from './lib/api'
 import { useDashboard } from './lib/useDashboard'
-import type { DashboardState, NodeState, SystemUsage } from './types'
+import { JOB_FILES_PAGE_SIZE, useJobFiles } from './lib/useJobFiles'
+import type { DashboardState, NodeState, RecordingStatus, SystemUsage } from './types'
 
 function useAction<TVariables, TData>(action: (value: TVariables) => Promise<TData>) {
   const queryClient = useQueryClient()
@@ -38,8 +39,10 @@ function averageMetric(nodes: NodeState[], key: 'cpu' | 'memory') {
 export default function App() {
   const { data, isLoading, isError, connected } = useDashboard()
   const [showAddNode, setShowAddNode] = useState(false)
-  const [filter, setFilter] = useState<'all' | 'running' | 'queued' | 'completed' | 'skipped' | 'failed'>('all')
+  const [filter, setFilter] = useState<'all' | RecordingStatus>('all')
   const [search, setSearch] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [filePage, setFilePage] = useState(0)
   const [notice, setNotice] = useState('')
   const [nodeToRemove, setNodeToRemove] = useState<NodeState | null>(null)
 
@@ -52,12 +55,12 @@ export default function App() {
 
   const state = data ?? { nodes: [], job: null, recordings_dir: '', last_job_error: null }
   const job = state.job
-  const files = job?.files ?? []
-  const filteredFiles = useMemo(() => files.filter((file) => {
-    const matchesStatus = filter === 'all' || file.status === filter
-    const matchesSearch = file.name.toLowerCase().includes(search.toLowerCase())
-    return matchesStatus && matchesSearch
-  }), [files, filter, search])
+  const requestedStatus = filter === 'all' ? undefined : filter
+  const fileList = useJobFiles(job?.id, requestedStatus, debouncedSearch, filePage)
+  const files = fileList.data?.files ?? []
+  const matchingFileCount = fileList.data?.total ?? 0
+  const pageCount = Math.max(1, Math.ceil(matchingFileCount / JOB_FILES_PAGE_SIZE))
+  const currentFilePage = Math.min(filePage, pageCount - 1)
   const activeNodes = state.nodes.filter((node) => node.available).length
   const completion = job?.total ? job.processed / job.total * 100 : 0
   const chartData = state.nodes.map((node) => ({
@@ -67,6 +70,19 @@ export default function App() {
   }))
   const actionError = [addNode.error, checkNode.error, removeNode.error, startJob.error, stopJob.error, resumeJob.error]
     .find(Boolean)?.message
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 250)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
+  useEffect(() => {
+    setFilePage(0)
+  }, [job?.id, filter, debouncedSearch])
+
+  useEffect(() => {
+    if (currentFilePage !== filePage) setFilePage(currentFilePage)
+  }, [currentFilePage, filePage])
 
   async function submitNode(name: string, url: string) {
     try {
@@ -210,8 +226,22 @@ export default function App() {
             </div>
           </div>
           <FileStatusTabs value={filter} onChange={setFilter} counts={job?.counts ?? null} total={job?.total ?? 0} />
-          <FilesTable files={filteredFiles} />
-          {files.length > 0 && <div className="table-footer">Showing {filteredFiles.length} of {files.length} recordings<span>{job?.counts.running ?? 0} active across {activeNodes} healthy nodes</span></div>}
+          <FilesTable
+            key={`${filter}:${debouncedSearch}:${currentFilePage}`}
+            files={files}
+            loading={Boolean(job) && fileList.isPending}
+            emptyTitle={job ? 'No matching recordings' : 'No batch started'}
+            emptyDescription={job ? 'Try changing the search or status filter.' : 'Start a batch to scan the recordings folder and track files here.'}
+          />
+          {job && <div className="table-footer">
+            <span>Showing {matchingFileCount ? currentFilePage * JOB_FILES_PAGE_SIZE + 1 : 0}–{Math.min((currentFilePage + 1) * JOB_FILES_PAGE_SIZE, matchingFileCount)} of {matchingFileCount} matching · {job.total} total</span>
+            <div className="file-pagination">
+              <button className="button button--outline button--small" disabled={currentFilePage === 0} onClick={() => setFilePage(currentFilePage - 1)}>Previous</button>
+              <span>Page {currentFilePage + 1} of {pageCount}</span>
+              <button className="button button--outline button--small" disabled={currentFilePage + 1 >= pageCount} onClick={() => setFilePage(currentFilePage + 1)}>Next</button>
+            </div>
+            <span>{job.counts.running} active across {activeNodes} healthy nodes</span>
+          </div>}
         </section>
 
         <footer className="page-footer"><span>WHISPER TRANSCRIPTION CONTROL</span><span>Local-first · Private by design</span></footer>

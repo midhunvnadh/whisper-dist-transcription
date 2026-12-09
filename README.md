@@ -55,6 +55,8 @@ The worker decodes WAV, FLAC, M4A, and MP3 input and transcribes it as overlappi
 
 The control API checks nodes every five seconds and supports an on-demand health check. It schedules no more simultaneous requests than each server's `/health` worker count. Network-failed recordings are retried on another healthy server. Pausing stops new assignments and lets active recordings finish. If all servers are unavailable, the batch waits for one to recover.
 
+The dashboard fetches recordings through `GET /api/jobs/{jobId}/files` in pages of up to 100, with optional `status` and `search` filters. Batch summaries and live events contain counts and progress totals, not the full recording list.
+
 Worker `/health` responses include host CPU, memory, disk, worker counts, and MLX allocator memory. MLX currently exposes allocator memory metrics rather than GPU compute utilization, so the dashboard labels compute utilization as unavailable.
 
 ## API

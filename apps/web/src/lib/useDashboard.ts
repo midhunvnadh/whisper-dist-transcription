@@ -8,17 +8,21 @@ export function useDashboard() {
   const query = useQuery({
     queryKey: ['dashboard'],
     queryFn: api.state,
-    refetchInterval: 5000,
+    refetchInterval: 30_000,
   })
   const [connected, setConnected] = useState(false)
 
   useEffect(() => {
     const events = new EventSource('/api/events')
+    let previousState: string | undefined
     events.onopen = () => setConnected(true)
     events.onerror = () => setConnected(false)
     events.addEventListener('state', (event) => {
       try {
-        queryClient.setQueryData<DashboardState>(['dashboard'], JSON.parse(event.data))
+        const payload = (event as MessageEvent<string>).data
+        if (payload === previousState) return
+        previousState = payload
+        queryClient.setQueryData<DashboardState>(['dashboard'], JSON.parse(payload))
         setConnected(true)
       } catch {
         setConnected(false)

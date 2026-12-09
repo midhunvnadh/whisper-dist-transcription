@@ -36,6 +36,15 @@ export type Recording = {
   error: string | null
 }
 
+export type RecordingStatus = Recording['status']
+
+export type JobFilePage = {
+  files: Recording[]
+  total: number
+  offset: number
+  limit: number
+}
+
 export type Job = {
   id: string
   status: 'running' | 'stopping' | 'paused' | 'completed' | 'failed'
@@ -45,7 +54,6 @@ export type Job = {
   processed: number
   remaining: number
   counts: Record<'queued' | 'running' | 'completed' | 'skipped' | 'failed', number>
-  files: Recording[]
 }
 
 export type DashboardState = {

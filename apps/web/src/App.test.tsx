@@ -15,6 +15,7 @@ vi.mock('./lib/api', () => ({
     startJob: vi.fn(),
     stopJob: vi.fn(),
     resumeJob: vi.fn(),
+    jobFiles: vi.fn(),
   },
 }))
 
@@ -52,12 +53,13 @@ const initialState: DashboardState = {
     id: 'batch-12345678', status: 'running', created_at: 1_800_000_000, completed_at: null,
     total: 2, processed: 1, remaining: 1,
     counts: { queued: 0, running: 1, completed: 1, skipped: 0, failed: 0 },
-    files: [
-      { id: 'first.m4a', name: 'first.m4a', status: 'completed', progress: 100, stage: 'Completed', node_id: 'node-1', node_name: 'Studio', error: null },
-      { id: 'second.m4a', name: 'second.m4a', status: 'running', progress: 43, stage: 'Transcribing', node_id: 'node-1', node_name: 'Studio', error: null },
-    ],
   },
 }
+
+const initialFiles = [
+  { id: 'first.m4a', name: 'first.m4a', status: 'completed' as const, progress: 100, stage: 'Completed', node_id: 'node-1', node_name: 'Studio', error: null },
+  { id: 'second.m4a', name: 'second.m4a', status: 'running' as const, progress: 43, stage: 'Transcribing', node_id: 'node-1', node_name: 'Studio', error: null },
+]
 
 function renderApp() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -75,6 +77,18 @@ describe('control room', () => {
     vi.mocked(api.startJob).mockResolvedValue(initialState.job)
     vi.mocked(api.stopJob).mockResolvedValue(initialState.job)
     vi.mocked(api.resumeJob).mockResolvedValue(initialState.job)
+    vi.mocked(api.jobFiles).mockImplementation(async (_jobId, options) => {
+      const filtered = initialFiles.filter((file) =>
+        (!options.status || file.status === options.status)
+        && (!options.search || file.name.toLowerCase().includes(options.search.toLowerCase())),
+      )
+      return {
+        files: filtered.slice(options.offset, options.offset + options.limit),
+        total: filtered.length,
+        offset: options.offset,
+        limit: options.limit,
+      }
+    })
   })
 
   it('shows batch progress, resource metrics, and the active file', async () => {

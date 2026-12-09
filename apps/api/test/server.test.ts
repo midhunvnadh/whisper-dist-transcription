@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -66,5 +66,29 @@ describe('Hono control API', () => {
     const document = await response.json() as { paths: Record<string, unknown> }
     expect(document.paths['/api/jobs']).toBeDefined()
     expect(document.paths['/api/jobs/{jobId}/resume']).toBeDefined()
+    expect(document.paths['/api/jobs/{jobId}/files']).toBeDefined()
+  })
+
+  it('serves a bounded recording page and validates pagination filters', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'whisper-files-api-'))
+    directories.push(root)
+    const recordings = join(root, 'recordings')
+    await mkdir(recordings, { recursive: true })
+    await writeFile(join(recordings, 'speech.m4a'), 'audio')
+    const manager = new JobManager({ recordingsDir: recordings, outputsDir: join(root, 'transcripts'), nodeStore: join(root, 'nodes.json') })
+    await manager.start()
+    const job = await manager.startJob()
+    const app = createApp(manager, false)
+
+    const dashboard = await app.request('/api/state')
+    const dashboardState = await dashboard.json() as { job: { files?: unknown[] } }
+    expect(dashboardState.job.files).toBeUndefined()
+
+    const response = await app.request(`/api/jobs/${job!.id}/files?offset=0&limit=1&status=queued`)
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ total: 1, offset: 0, limit: 1, files: [{ name: 'speech.m4a' }] })
+    expect((await app.request(`/api/jobs/${job!.id}/files?offset=-1`)).status).toBe(400)
+    expect((await app.request('/api/jobs/missing/files')).status).toBe(404)
+    await manager.close()
   })
 })

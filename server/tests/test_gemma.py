@@ -64,9 +64,9 @@ class GemmaTranscriptionTests(unittest.TestCase):
         self.assertEqual(text, "Hello from Gemma.")
         self.assertEqual(progress[0], ("Loading Gemma 4 model", 0.0))
         self.assertEqual(progress[-1], ("Transcription complete", 100.0))
-        self.assertIn("transcribe this audio accurately", prompts[0].lower())
-        self.assertIn("translate non-english speech into english", prompts[0].lower())
-        self.assertIn("one continuous transcript only", prompts[0].lower())
+        self.assertIn("transcribe the audio into text", prompts[0].lower())
+        self.assertIn("mostly malayalam", prompts[0].lower())
+        self.assertIn("do not translate it into english", prompts[0].lower())
 
 
 if __name__ == "__main__":

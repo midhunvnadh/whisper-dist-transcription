@@ -52,7 +52,6 @@ export type ManagerSnapshot = {
     processed: number
     remaining: number
     counts: Record<RecordingStatus, number>
-    files: Array<Omit<RecordingState, 'path'> & { node_name: string | null }>
   }
   recordings_dir: string
   last_job_error: string | null
@@ -126,14 +125,6 @@ export class JobManager {
     }
     for (const file of this.job.files) counts[file.status] += 1
     const processed = counts.completed + counts.skipped + counts.failed
-    const files = this.job.files.map((file) => {
-      const { path: _path, ...publicFile } = file
-      return {
-        ...publicFile,
-        node_name: file.node_id ? this.nodes.get(file.node_id)?.name ?? null : null,
-      }
-    })
-
     return {
       nodes,
       recordings_dir: this.recordingsDir,
@@ -147,9 +138,46 @@ export class JobManager {
         processed,
         remaining: this.job.files.length - processed,
         counts,
-        files,
       },
     }
+  }
+
+  listJobFiles(
+    jobId: string,
+    options: { offset: number; limit: number; status?: RecordingStatus; search?: string },
+  ) {
+    const job = this.#getJob(jobId)
+    const search = options.search?.trim().toLocaleLowerCase() ?? ''
+    const toPublicFile = (file: RecordingState) => {
+      const { path: _path, ...publicFile } = file
+      return {
+        ...publicFile,
+        node_name: file.node_id ? this.nodes.get(file.node_id)?.name ?? null : null,
+      }
+    }
+
+    if (!options.status && !search) {
+      return {
+        files: job.files.slice(options.offset, options.offset + options.limit).map(toPublicFile),
+        total: job.files.length,
+        offset: options.offset,
+        limit: options.limit,
+      }
+    }
+
+    const files: Array<Omit<RecordingState, 'path'> & { node_name: string | null }> = []
+    let total = 0
+
+    for (const file of job.files) {
+      if (options.status && file.status !== options.status) continue
+      if (search && !file.name.toLocaleLowerCase().includes(search)) continue
+      if (total >= options.offset && files.length < options.limit) {
+        files.push(toPublicFile(file))
+      }
+      total += 1
+    }
+
+    return { files, total, offset: options.offset, limit: options.limit }
   }
 
   async addNode(name: string, rawUrl: string): Promise<NodeState> {

@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -14,12 +15,32 @@ from fastapi.responses import StreamingResponse
 from .gemma import configured_model_id
 from .metrics import collect_system_usage
 
-app = FastAPI(title="Gemma 4 transcription")
 worker_count = max(1, int(os.getenv("WHISPER_WORKERS", "1")))
 worker_slots = [{"process": None, "gpu_memory": None, "busy": False} for _ in range(worker_count)]
 available_workers = asyncio.Queue()
 for slot in worker_slots:
     available_workers.put_nowait(slot)
+
+WORKER_OUTPUT_LINE_LIMIT = 16 * 1024 * 1024
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    processes = []
+    for slot in worker_slots:
+        process = slot["process"]
+        if process is not None and process.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                process.terminate()
+            processes.append(process)
+        slot["process"] = None
+        slot["gpu_memory"] = None
+        slot["busy"] = False
+    await asyncio.gather(*(process.wait() for process in processes), return_exceptions=True)
+
+
+app = FastAPI(title="Gemma 4 transcription", lifespan=lifespan)
 
 
 def event(data: dict) -> str:
@@ -82,8 +103,10 @@ async def transcribe(
                             stdout=asyncio.subprocess.PIPE,
                             stderr=None,
                             cwd=Path(__file__).resolve().parent.parent,
+                            limit=WORKER_OUTPUT_LINE_LIMIT,
                         )
                     slot["process"] = process
+                transcript_parts = []
                 command = json.dumps({
                     "audio_path": path,
                     "language": language,
@@ -96,6 +119,13 @@ async def transcribe(
                         payload = json.loads(line)
                     except (ValueError, UnicodeDecodeError):
                         continue
+                    if payload.get("status") == "transcript_chunk":
+                        chunk = payload.get("text")
+                        if isinstance(chunk, str):
+                            transcript_parts.append(chunk)
+                        continue
+                    if payload.get("status") == "completed":
+                        payload["text"] = "".join(transcript_parts)
                     if isinstance(payload.get("gpu_memory"), dict):
                         slot["gpu_memory"] = payload["gpu_memory"]
                     await messages.put(payload)
@@ -118,9 +148,17 @@ async def transcribe(
                     slot["gpu_memory"] = None
                 raise
             except Exception as exc:
+                if process is not None and process.returncode is None:
+                    with contextlib.suppress(ProcessLookupError):
+                        process.terminate()
+                    with contextlib.suppress(Exception):
+                        await process.wait()
+                if slot is not None:
+                    slot["process"] = None
+                    slot["gpu_memory"] = None
                 await messages.put({
                     "status": "error",
-                    "message": f"Could not start transcription worker: {type(exc).__name__}: {exc}",
+                    "message": f"Transcription worker failed: {type(exc).__name__}: {exc}",
                 })
             finally:
                 if os.path.exists(path):
