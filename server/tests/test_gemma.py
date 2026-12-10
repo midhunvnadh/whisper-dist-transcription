@@ -3,7 +3,7 @@ import types
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -37,7 +37,7 @@ class GemmaTranscriptionTests(unittest.TestCase):
         model = types.SimpleNamespace(config=object())
         processor = object()
         model_package = types.ModuleType("mlx_vlm")
-        model_package.generate = lambda *args, **kwargs: types.SimpleNamespace(text="Hello from Gemma.")
+        model_package.generate = Mock(return_value=types.SimpleNamespace(text="Hello from Gemma."))
         prompt_package = types.ModuleType("mlx_vlm.prompt_utils")
         prompts = []
 
@@ -50,10 +50,11 @@ class GemmaTranscriptionTests(unittest.TestCase):
         with TemporaryDirectory(prefix="gemma-test-") as directory:
             audio_path = Path(directory, "recording.m4a")
             audio_path.write_bytes(b"fake audio")
+            samples = np.zeros(30 * SAMPLE_RATE, dtype=np.float32)
             progress = []
             with (
                 patch("server.gemma.load_model", return_value=(model, processor)),
-                patch("server.gemma.decode_audio", return_value=np.zeros(SAMPLE_RATE, dtype=np.float32)),
+                patch("server.gemma.decode_audio", return_value=samples),
                 patch.dict(sys.modules, {
                     "mlx_vlm": model_package,
                     "mlx_vlm.prompt_utils": prompt_package,
@@ -64,6 +65,13 @@ class GemmaTranscriptionTests(unittest.TestCase):
         self.assertEqual(text, "Hello from Gemma.")
         self.assertEqual(progress[0], ("Loading Gemma 4 model", 0.0))
         self.assertEqual(progress[-1], ("Transcription complete", 100.0))
+        self.assertEqual(len(prompts), 1)
+        calls = model_package.generate.call_args_list
+        self.assertEqual(len(calls), 2)
+        for call, (_, expected) in zip(calls, split_audio(samples), strict=True):
+            (audio,) = call.kwargs["audio"]
+            self.assertTrue(np.shares_memory(audio, expected))
+            self.assertEqual(audio.shape, expected.shape)
         self.assertIn("transcribe the audio into text", prompts[0].lower())
         self.assertIn("mostly malayalam", prompts[0].lower())
         self.assertIn("do not translate it into english", prompts[0].lower())

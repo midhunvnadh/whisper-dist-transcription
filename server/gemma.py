@@ -1,11 +1,7 @@
 """Gemma 4 audio transcription using MLX-VLM on Apple Silicon."""
 import os
-import tempfile
-import wave
 from collections.abc import Callable
 from pathlib import Path
-
-import numpy as np
 
 from .audio import SAMPLE_RATE, decode_audio, split_audio
 
@@ -49,8 +45,10 @@ def transcribe(
     report("Loading Gemma 4 model", 0.0)
     model, processor = load_model()
     report("Preparing audio", 0.0)
-    samples = decode_audio(path)
-    chunks = list(split_audio(samples))
+    feature_extractor = getattr(processor, "feature_extractor", None)
+    sample_rate = getattr(feature_extractor, "sampling_rate", SAMPLE_RATE)
+    samples = decode_audio(path, sample_rate=sample_rate)
+    chunks = list(split_audio(samples, sample_rate=sample_rate))
     if not chunks:
         raise ValueError("Audio file contains no decodable samples")
 
@@ -66,35 +64,26 @@ def transcribe(
     ]
     if initial_prompt:
         instructions.append(f"Names and terminology context: {initial_prompt}")
-    prompt = "".join(instructions)
+    formatted_prompt = apply_chat_template(processor, model.config, "".join(instructions), num_audios=1)
 
     transcript_words: list[str] = []
-    total_duration = len(samples) / SAMPLE_RATE
+    total_duration = len(samples) / sample_rate
     for index, (offset, samples_chunk) in enumerate(chunks, start=1):
         start_percent = min(99.0, offset / total_duration * 100) if total_duration else 0.0
         report(f"Transcribing segment {index}/{len(chunks)}", start_percent)
-        with tempfile.NamedTemporaryFile(prefix="gemma-audio-", suffix=".wav") as chunk_file:
-            _write_wav(chunk_file, samples_chunk)
-            chunk_file.flush()
-            formatted_prompt = apply_chat_template(
-                processor,
-                model.config,
-                prompt,
-                num_audios=1,
-            )
-            result = generate(
-                model,
-                processor,
-                formatted_prompt,
-                audio=[chunk_file.name],
-                max_tokens=1024,
-                temperature=0.0,
-                verbose=False,
-            )
+        result = generate(
+            model,
+            processor,
+            formatted_prompt,
+            audio=[samples_chunk],
+            max_tokens=1024,
+            temperature=0.0,
+            verbose=False,
+        )
         text = _result_text(result)
         if text:
             transcript_words = merge_transcript(transcript_words, text.split())
-        end_percent = min(99.0, (offset + len(samples_chunk) / SAMPLE_RATE) / total_duration * 100) if total_duration else 0.0
+        end_percent = min(99.0, (offset + len(samples_chunk) / sample_rate) / total_duration * 100) if total_duration else 0.0
         report(f"Transcribed segment {index}/{len(chunks)}", end_percent)
 
     report("Transcription complete", 100.0)
@@ -115,15 +104,6 @@ def merge_transcript(previous: list[str], current_text: str | list[str], max_ove
             overlap = length
             break
     return [*previous, *current[overlap:]]
-
-
-def _write_wav(file, samples: np.ndarray) -> None:
-    pcm = (np.clip(samples, -1.0, 1.0) * 32767).astype("<i2", copy=False)
-    with wave.open(file, "wb") as output:
-        output.setnchannels(1)
-        output.setsampwidth(2)
-        output.setframerate(SAMPLE_RATE)
-        output.writeframes(pcm.tobytes())
 
 
 def _result_text(result) -> str:
